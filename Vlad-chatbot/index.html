@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Vlad | Consultor de Compras Inteligente</title>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --Vlad-blue:#05294e; --Vlad-yellow:#f1c40f; --Vlad-dark:#333; --bg-light:#f4f7f6; }
+    body { font-family:'Roboto',sans-serif; background:var(--bg-light); margin:0; display:flex; justify-content:center; align-items:center; height:100vh; }
+    .chat-container { width:100%; max-width:720px; height:90vh; background:#fff; border-radius:18px; box-shadow:0 10px 30px rgba(0,0,0,0.08); display:flex; flex-direction:column; overflow:hidden; }
+    header { padding:16px 20px; background:var(--Vlad-blue); color:#fff; display:flex; align-items:center; gap:12px; font-weight:700; }
+    header .badge { background:var(--Vlad-yellow); color:#000; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+    .chat-window { flex:1; padding:20px; overflow-y:auto; display:flex; flex-direction:column; gap:15px;
+      background-image:radial-gradient(#ddd 0.5px, transparent 0.5px); background-size:20px 20px; }
+    .message { max-width:85%; padding:12px 16px; border-radius:15px; font-size:14px; line-height:1.35; box-shadow:0 2px 10px rgba(0,0,0,0.05); }
+    .user-message { align-self:flex-end; background:#e8f0fe; color:#111; }
+    .bot-message { align-self:flex-start; background:#fff8dc; color:#111; border:1px solid rgba(0,0,0,0.06); }
+
+    .bot-message table { width:100%; border-collapse:collapse; margin-top:10px; }
+    .bot-message th, .bot-message td { border:1px solid rgba(0,0,0,0.12); padding:8px; text-align:left; vertical-align:top; }
+    .bot-message th { background:rgba(0,0,0,0.03); }
+
+    footer { display:flex; gap:10px; padding:14px; border-top:1px solid rgba(0,0,0,0.08); background:#fff; }
+    input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid rgba(0,0,0,0.15); outline:none; font-size:14px; }
+    button { padding:12px 16px; border-radius:12px; border:none; background:var(--Vlad-blue); color:#fff; font-weight:700; cursor:pointer; }
+    button:hover { opacity:0.95; }
+  </style>
+</head>
+<body>
+  <div class="chat-container">
+    <header>
+      <div>Vlad | Consultor de Compras</div>
+      <div class="badge">Mercado Livre (CSV)</div>
+    </header>
+
+    <div id="chat-window" class="chat-window">
+      <div class="message bot-message">
+        Me diga o que você quer comprar. Ex: <b>"quero um notebook até R$ 4000"</b>
+      </div>
+    </div>
+
+    <footer>
+      <input id="user-input" type="text" placeholder="Ex: Quero um notebook até R$ 2500..." onkeypress="handleEnter(event)">
+      <button onclick="sendMessage()">Enviar</button>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <script>
+    function escapeHtml(str) {
+      return (str || "")
+        .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;").replaceAll("'","&#039;");
+    }
+
+    let parseMarkdown = (text) => escapeHtml(text).replaceAll("\n","<br>");
+
+    if (window.marked) {
+      const renderer = new marked.Renderer();
+
+      renderer.link = function(href, title, text) {
+        // compat com marked que passa token object
+        if (typeof href === "object" && href) {
+          const token = href;
+          href = token.href;
+          title = token.title;
+          text = token.text;
+        }
+        const t = title ? ` title="${title}"` : "";
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer"${t}>${text}</a>`;
+      };
+
+      marked.use({ renderer });
+      marked.setOptions({ gfm:true, breaks:true });
+      parseMarkdown = (text) => marked.parse(text || "");
+    }
+
+    function handleEnter(event) {
+      if (event.key === "Enter") sendMessage();
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById("user-input");
+      const windowEl = document.getElementById("chat-window");
+      const text = (input.value || "").trim();
+      if (!text) return;
+
+      windowEl.innerHTML += `<div class="message user-message">${escapeHtml(text)}</div>`;
+      input.value = "";
+      windowEl.scrollTop = windowEl.scrollHeight;
+
+      const loadingId = "loading-" + Date.now();
+      windowEl.innerHTML += `<div id="${loadingId}" class="message bot-message">Processando...</div>`;
+      windowEl.scrollTop = windowEl.scrollHeight;
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text })
+        });
+
+        const data = await response.json();
+        document.getElementById(loadingId)?.remove();
+
+        if (data.reply) {
+          const htmlReply = parseMarkdown(data.reply);
+          windowEl.innerHTML += `<div class="message bot-message">${htmlReply}</div>`;
+        } else {
+          windowEl.innerHTML += `<div class="message bot-message">Não consegui gerar uma resposta agora.</div>`;
+        }
+      } catch (err) {
+        document.getElementById(loadingId)?.remove();
+        windowEl.innerHTML += `<div class="message bot-message">Erro ao falar com o servidor.</div>`;
+        console.error(err);
+      }
+
+      windowEl.scrollTop = windowEl.scrollHeight;
+    }
+
+    window.sendMessage = sendMessage;
+    window.handleEnter = handleEnter;
+  </script>
+</body>
+</html>

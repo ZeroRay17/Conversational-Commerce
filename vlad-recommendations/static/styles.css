@@ -1,0 +1,134 @@
+:root {
+  --vlad-blue: #05294e;
+  --vlad-yellow: #f1c40f;
+}
+
+.bg-vlad {
+  background-color: var(--vlad-blue) !important;
+}
+
+body {
+  background: #f5f7fa;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+.product-card {
+  transition: transform 0.15s, box-shadow 0.15s;
+  cursor: pointer;
+  border: none;
+  border-radius: 10px;
+}
+
+.product-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+}
+
+.product-card .card-img-top {
+  border-radius: 10px 10px 0 0;
+  background: #fff;
+}
+
+.text-truncate-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.3;
+  min-height: 2.6em;
+}
+
+.card-header {
+  font-size: 0.85rem;
+}
+
+#timingPanel .d-flex {
+  padding: 2px 4px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+#timingPanel .d-flex:last-child {
+  border-bottom: none;
+}
+
+.navbar-brand {
+  font-size: 1.1rem;
+  letter-spacing: 0.5px;
+}
+
+.modal-content {
+  border-radius: 12px;
+  border: none;
+}
+
+#similarGrid .product-card {
+  font-size: 0.85rem;
+}
+
+#similarGrid .card-img-top {
+  height: 120px !important;
+}
+
+/* ─── GPT Toggle ──────────────────────────────────── */
+.form-check-input:checked {
+  background-color: var(--vlad-blue);
+  border-color: var(--vlad-blue);
+}
+
+/* ─── Chat Bubbles ────────────────────────────────── */
+.chat-bubble {
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  max-width: 90%;
+  line-height: 1.4;
+  word-wrap: break-word;
+}
+
+.chat-user {
+  text-align: right;
+}
+
+.user-bubble {
+  display: inline-block;
+  background: #dbeafe;
+  color: #1e3a5f;
+  border-bottom-right-radius: 4px;
+}
+
+.bot-bubble {
+  display: inline-block;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-bottom-left-radius: 4px;
+}
+
+.bot-bubble table {
+  font-size: 0.8rem;
+  margin-top: 6px;
+}
+
+.bot-bubble h1, .bot-bubble h2, .bot-bubble h3 {
+  font-size: 1rem;
+  margin-top: 8px;
+}
+
+.bot-bubble ul, .bot-bubble ol {
+  padding-left: 18px;
+  margin-bottom: 4px;
+}
+
+/* ─── GPT Response Card ──────────────────────────── */
+#gptResponseContent {
+  background: linear-gradient(135deg, #f8f9ff 0%, #fff 100%);
+  border-left: 4px solid var(--vlad-blue);
+}
+
+#gptResponseContent h1, #gptResponseContent h2, #gptResponseContent h3 {
+  font-size: 1.05rem;
+  color: var(--vlad-blue);
+}
+
+#gptResponseContent ul, #gptResponseContent ol {
+  padding-left: 20px;
+}

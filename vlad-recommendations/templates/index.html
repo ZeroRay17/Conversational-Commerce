@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vlad | Recomendador Inteligente</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar navbar-dark bg-vlad px-3">
+  <span class="navbar-brand fw-bold">Vlad | Recomendador Inteligente</span>
+  <span class="badge bg-warning text-dark" id="docCount">...</span>
+</nav>
+
+<div class="container-fluid mt-3">
+  <div class="row">
+
+    <!-- LEFT PANEL -->
+    <div class="col-md-3">
+
+      <!-- GPT Toggles -->
+      <div class="card shadow-sm mb-3 border-0">
+        <div class="card-body py-2">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <span class="fw-bold" style="font-size:0.9rem">Modo GPT</span>
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" id="gptToggle" style="cursor:pointer;width:3em;height:1.5em">
+              <label class="form-check-label fw-semibold ms-1" id="gptLabel" for="gptToggle" style="font-size:0.8rem;cursor:pointer">OFF</label>
+            </div>
+          </div>
+          <div class="d-flex align-items-center justify-content-between d-none" id="formatToggleRow">
+            <span style="font-size:0.82rem;color:#666">Resposta formatada</span>
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" id="formatToggle" checked style="cursor:pointer;width:2.5em;height:1.2em">
+              <label class="form-check-label ms-1" id="formatLabel" for="formatToggle" style="font-size:0.75rem;cursor:pointer">ON</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FORM MODE (default) -->
+      <div id="formMode">
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-vlad text-white fw-bold">Perfil do Cliente</div>
+          <div class="card-body">
+            <div class="mb-2">
+              <label class="form-label fw-semibold">Idade</label>
+              <input type="number" id="age" class="form-control form-control-sm" value="25" min="1" max="120">
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-semibold">Sexo</label>
+              <select id="sex" class="form-select form-select-sm">
+                <option value="M">Masculino</option>
+                <option value="F">Feminino</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-semibold">Estado (UF)</label>
+              <select id="region" class="form-select form-select-sm">
+                <option value="SP">SP</option><option value="RJ">RJ</option>
+                <option value="MG">MG</option><option value="ES">ES</option>
+                <option value="PR">PR</option><option value="SC">SC</option>
+                <option value="RS">RS</option><option value="DF">DF</option>
+                <option value="GO">GO</option><option value="MT">MT</option>
+                <option value="MS">MS</option><option value="BA">BA</option>
+                <option value="PE">PE</option><option value="CE">CE</option>
+                <option value="MA">MA</option><option value="PB">PB</option>
+                <option value="PI">PI</option><option value="RN">RN</option>
+                <option value="AL">AL</option><option value="SE">SE</option>
+                <option value="AM">AM</option><option value="PA">PA</option>
+                <option value="AC">AC</option><option value="AP">AP</option>
+                <option value="RO">RO</option><option value="RR">RR</option>
+                <option value="TO">TO</option>
+              </select>
+            </div>
+            <button class="btn btn-warning w-100 fw-bold mt-2" onclick="getColdStart()">
+              Recomendar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHAT MODE (GPT) -->
+      <div id="chatMode" class="d-none">
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-vlad text-white fw-bold">Chat com Vlad Expert</div>
+          <div class="card-body p-0">
+            <div id="chatMessages" class="p-2" style="height:280px;overflow-y:auto;background:#f9f9f9">
+              <div class="chat-bot mb-2">
+                <div class="chat-bubble bot-bubble">
+                  Ola! Sou o <b>Vlad Expert</b>. Me diga o que voce procura.<br>
+                  <small class="text-muted">Ex: "Quero um presente pra minha filha de 8 anos ate R$100"</small>
+                </div>
+              </div>
+            </div>
+            <div class="input-group">
+              <input type="text" id="chatInput" class="form-control form-control-sm" placeholder="Digite sua mensagem..."
+                     onkeydown="if(event.key==='Enter')sendChat()">
+              <button class="btn btn-warning btn-sm fw-bold" onclick="sendChat()">Enviar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timing Panel -->
+      <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white fw-bold">Tempos (ms)</div>
+        <div class="card-body p-2" id="timingPanel">
+          <p class="text-muted small mb-0">Clique em "Recomendar" para ver os tempos.</p>
+        </div>
+      </div>
+
+      <!-- Profile Debug -->
+      <div class="card shadow-sm mt-3">
+        <div class="card-header bg-secondary text-white fw-bold">Perfil Gerado</div>
+        <div class="card-body p-2" id="profilePanel">
+          <p class="text-muted small mb-0">-</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div class="col-md-9">
+      <!-- Search bar -->
+      <div class="input-group mb-3 shadow-sm">
+        <input type="text" id="searchBox" class="form-control" placeholder="Buscar produtos...">
+        <button class="btn btn-outline-secondary" onclick="searchProducts()">Buscar</button>
+      </div>
+
+      <!-- Section title -->
+      <h5 id="sectionTitle" class="mb-3 fw-bold text-secondary">Produtos populares</h5>
+
+      <!-- GPT Response area -->
+      <div id="gptResponse" class="d-none card shadow-sm mb-3 border-0">
+        <div class="card-body" id="gptResponseContent" style="font-size:0.95rem"></div>
+      </div>
+
+      <!-- Product Grid -->
+      <div class="row g-3" id="productGrid"></div>
+
+      <!-- Loading indicator -->
+      <div id="loading" class="text-center my-4 d-none">
+        <div class="spinner-border text-secondary"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PRODUCT MODAL -->
+<div class="modal fade" id="productModal" tabindex="-1">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header bg-vlad text-white">
+        <h5 class="modal-title" id="modalTitle">Produto</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row">
+          <div class="col-md-4 text-center">
+            <img id="modalImg" src="" class="img-fluid rounded" style="max-height:300px">
+            <div class="mt-2">
+              <span class="badge bg-success fs-6" id="modalPrice"></span>
+              <span class="badge bg-warning text-dark ms-1" id="modalStars"></span>
+            </div>
+            <a id="modalLink" href="#" target="_blank" class="btn btn-sm btn-outline-primary mt-2">Ver na Amazon</a>
+          </div>
+          <div class="col-md-8">
+            <h6 class="fw-bold text-secondary mb-2">Produtos similares</h6>
+            <div id="similarTimings" class="mb-2"></div>
+            <div class="row g-2" id="similarGrid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

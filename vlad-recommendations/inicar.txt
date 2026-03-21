@@ -1,0 +1,44 @@
+Setup do Projeto (PowerShell)
+
+1. Criar ambiente virtual
+
+python -m venv .venv
+
+2. Ativar ambiente
+
+.venv.ps1
+
+3. Instalar dependências
+
+pip install -r requirements.txt
+
+4. Instalar OpenAI
+
+pip install openai
+
+(Opcional) Atualizar pip
+
+python -m pip install –upgrade pip
+
+5. Rodar o app
+
+python app.py
+
+================================
+
+NGROK
+
+Rodar ngrok na porta do Flask (5001)
+
+ngrok http 5001
+
+OU com domínio fixo
+
+ngrok http 5001
+–url=https://contortively-rheumy-demetrius.ngrok-free.dev
+
+================================
+
+Autenticação ngrok (se necessário)
+
+ngrok config add-authtoken SEU_TOKEN

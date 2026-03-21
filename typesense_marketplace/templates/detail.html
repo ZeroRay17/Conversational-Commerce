@@ -1,0 +1,50 @@
+{% extends "layout.html" %}
+{% block body %}
+  <div class="bg-white border rounded-3 p-3">
+    <div class="row g-3">
+      <div class="col-md-3">
+        <div class="bg-white rounded-3 p-2 border">
+          <img src="{{ p.imgUrl }}" class="img-fluid" alt="">
+        </div>
+      </div>
+      <div class="col-md-9">
+        <div class="small-muted text-uppercase">{{ p.category_name or ('Category ' ~ p.category_id) }}</div>
+        <h4 class="mt-1">{{ p.title }}</h4>
+        <div class="d-flex align-items-baseline gap-2">
+          <div class="fs-2 text-primary fw-bold">R$ {{ "%.2f"|format(p.price or 0) }}</div>
+          <div class="text-muted">
+            {% if p.stars and p.stars > 0 %}⭐ {{ "%.1f"|format(p.stars) }}{% endif %}
+            {% if p.reviews and p.reviews > 0 %} ({{ p.reviews }} reviews){% endif %}
+          </div>
+        </div>
+        <div class="mt-2">
+          <a class="btn btn-sm btn-outline-dark" href="{{ p.productURL }}" target="_blank" rel="noreferrer">Abrir na Amazon</a>
+          <a class="btn btn-sm btn-link" href="/">Voltar</a>
+        </div>
+      </div>
+    </div>
+
+    <hr class="my-4">
+
+    <h6 class="mb-3">Recomendações parecidas (mesma categoria + faixa de preço)</h6>
+    <div class="row row-cols-2 row-cols-md-4 g-3">
+      {% for hit in recommendations %}
+        {% set r = hit.document %}
+        <div class="col">
+          <a class="text-decoration-none text-dark" href="{{ r.productURL }}" target="_blank" rel="noreferrer">
+            <div class="card shadow-sm h-100">
+              <div class="img-container"><img src="{{ r.imgUrl }}" alt=""></div>
+              <div class="card-body">
+                <div class="fw-semibold text-truncate" title="{{ r.title }}">{{ r.title }}</div>
+                <div class="text-primary fw-bold mt-1">R$ {{ "%.2f"|format(r.price or 0) }}</div>
+              </div>
+            </div>
+          </a>
+        </div>
+      {% endfor %}
+      {% if recommendations|length == 0 %}
+        <div class="text-muted">Sem recomendações.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
