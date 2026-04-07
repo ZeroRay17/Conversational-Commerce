@@ -3,175 +3,277 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vlad | Recomendador Inteligente</title>
+  <title>PresenteIA | Recomendador Inteligente</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
 
-<!-- NAVBAR -->
-<nav class="navbar navbar-dark bg-vlad px-3">
-  <span class="navbar-brand fw-bold">Vlad | Recomendador Inteligente</span>
-  <span class="badge bg-warning text-dark" id="docCount">...</span>
-</nav>
-
-<div class="container-fluid mt-3">
-  <div class="row">
-
-    <!-- LEFT PANEL -->
-    <div class="col-md-3">
-
-      <!-- GPT Toggles -->
-      <div class="card shadow-sm mb-3 border-0">
-        <div class="card-body py-2">
-          <div class="d-flex align-items-center justify-content-between mb-1">
-            <span class="fw-bold" style="font-size:0.9rem">Modo GPT</span>
-            <div class="form-check form-switch mb-0">
-              <input class="form-check-input" type="checkbox" id="gptToggle" style="cursor:pointer;width:3em;height:1.5em">
-              <label class="form-check-label fw-semibold ms-1" id="gptLabel" for="gptToggle" style="font-size:0.8rem;cursor:pointer">OFF</label>
-            </div>
-          </div>
-          <div class="d-flex align-items-center justify-content-between d-none" id="formatToggleRow">
-            <span style="font-size:0.82rem;color:#666">Resposta formatada</span>
-            <div class="form-check form-switch mb-0">
-              <input class="form-check-input" type="checkbox" id="formatToggle" checked style="cursor:pointer;width:2.5em;height:1.2em">
-              <label class="form-check-label ms-1" id="formatLabel" for="formatToggle" style="font-size:0.75rem;cursor:pointer">ON</label>
-            </div>
-          </div>
-        </div>
+<!-- ═══ HEADER ═══════════════════════════════════════════════════ -->
+<header class="pia-header">
+  <div class="pia-header-inner">
+    <div class="pia-logo">
+      <span class="pia-logo-icon">🎁</span>
+      <span class="pia-logo-text">presente<strong>IA</strong></span>
+    </div>
+    <div class="pia-search-wrap">
+      <div class="pia-search-box">
+        <span class="pia-search-icon">🔍</span>
+        <input type="text" id="searchBox" class="pia-search-input" placeholder="O que procura?"
+               onkeydown="if(event.key==='Enter')searchProducts()">
+        <button class="pia-filter-btn" onclick="searchProducts()">
+          <span>⚙ Filtros</span>
+          <span class="pia-filter-badge" id="docCount">...</span>
+        </button>
       </div>
+    </div>
+  </div>
+</header>
 
-      <!-- FORM MODE (default) -->
-      <div id="formMode">
-        <div class="card shadow-sm mb-3">
-          <div class="card-header bg-vlad text-white fw-bold">Perfil do Cliente</div>
-          <div class="card-body">
-            <div class="mb-2">
-              <label class="form-label fw-semibold">Idade</label>
-              <input type="number" id="age" class="form-control form-control-sm" value="25" min="1" max="120">
+<!-- ═══ BRAND CAROUSEL ═══════════════════════════════════════════ -->
+<div class="pia-brands-wrap">
+  <div class="pia-brands" id="brandsRow">
+    <div class="pia-brand-chip active" onclick="loadAll(this)">
+      <span>✨</span>
+      <small>Todos</small>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ FILTER PILLS ════════════════════════════════════════════ -->
+<div class="pia-filters-wrap">
+  <button class="pia-pill" id="pillDelivery" onclick="togglePill(this)">
+    <span>🚚</span> Entrega 1 dia
+  </button>
+  <button class="pia-pill active" id="pillPrice" onclick="togglePill(this)">
+    <span>🎁</span> Até R$100
+  </button>
+  <button class="pia-pill" id="pillAll" onclick="resetFilters()">
+    <span>✨</span> Tudo
+  </button>
+
+  <div class="pia-profile-filters">
+    <select id="age" class="pia-select-sm">
+      <option value="18">18 anos</option>
+      <option value="25" selected>25 anos</option>
+      <option value="30">30 anos</option>
+      <option value="35">35 anos</option>
+      <option value="45">45 anos</option>
+      <option value="55">55 anos</option>
+    </select>
+    <select id="sex" class="pia-select-sm">
+      <option value="M">Homem</option>
+      <option value="F">Mulher</option>
+    </select>
+    <select id="region" class="pia-select-sm">
+      <option value="SP">SP</option><option value="RJ">RJ</option>
+      <option value="MG">MG</option><option value="ES">ES</option>
+      <option value="PR">PR</option><option value="SC">SC</option>
+      <option value="RS">RS</option><option value="DF">DF</option>
+      <option value="GO">GO</option><option value="MT">MT</option>
+      <option value="MS">MS</option><option value="BA">BA</option>
+      <option value="PE">PE</option><option value="CE">CE</option>
+      <option value="MA">MA</option><option value="AM">AM</option>
+      <option value="PA">PA</option>
+    </select>
+    <button class="pia-btn-recommend" onclick="getColdStart()">
+      🎯 Recomendar
+    </button>
+    <button class="pia-btn-gift" onclick="openGiftWizard()">
+      🎁 Presente para Amigo
+    </button>
+  </div>
+</div>
+
+<!-- ═══ GIFT WIZARD MODAL ════════════════════════════════════════ -->
+<div class="modal fade" id="giftModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content pia-modal">
+      <div class="pia-modal-header">
+        <h5 class="modal-title">🎁 Presente Perfeito para o Amigo</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+
+        <!-- Passo 1: formulário -->
+        <div id="giftStep1">
+          <p class="text-muted mb-3" style="font-size:0.95rem">
+            Descreva <strong>3 coisas que seu amigo gosta de fazer</strong> e encontraremos os presentes ideais!
+          </p>
+
+          <!-- AI Toggle -->
+          <div class="pia-ai-toggle-wrap mb-3">
+            <div class="pia-ai-toggle-card" id="aiToggleCard">
+              <div class="pia-ai-toggle-left">
+                <span class="pia-ai-toggle-icon" id="aiToggleIcon">🔤</span>
+                <div>
+                  <div class="pia-ai-toggle-title" id="aiToggleTitle">Modo Keywords</div>
+                  <div class="pia-ai-toggle-desc" id="aiToggleDesc">Mapeamento por palavras-chave (rapido, sem custo)</div>
+                </div>
+              </div>
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input pia-ai-switch" type="checkbox" id="giftAiToggle"
+                       style="cursor:pointer;width:3.2em;height:1.6em">
+                <label class="form-check-label fw-bold ms-1" id="giftAiLabel" for="giftAiToggle"
+                       style="font-size:0.8rem;cursor:pointer;color:#999">OFF</label>
+              </div>
             </div>
-            <div class="mb-2">
-              <label class="form-label fw-semibold">Sexo</label>
-              <select id="sex" class="form-select form-select-sm">
-                <option value="M">Masculino</option>
-                <option value="F">Feminino</option>
-              </select>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Nome do amigo <small class="text-muted">(opcional)</small></label>
+            <input type="text" id="giftFriendName" class="form-control pia-gift-input"
+                   placeholder="Ex: João, Maria...">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Orçamento máximo <small class="text-muted">(opcional)</small></label>
+            <div class="input-group">
+              <span class="input-group-text" style="background:#f5f5f5;border-color:#ddd">R$</span>
+              <input type="number" id="giftBudget" class="form-control pia-gift-input"
+                     placeholder="Ex: 150" min="10" step="10">
             </div>
-            <div class="mb-2">
-              <label class="form-label fw-semibold">Estado (UF)</label>
-              <select id="region" class="form-select form-select-sm">
-                <option value="SP">SP</option><option value="RJ">RJ</option>
-                <option value="MG">MG</option><option value="ES">ES</option>
-                <option value="PR">PR</option><option value="SC">SC</option>
-                <option value="RS">RS</option><option value="DF">DF</option>
-                <option value="GO">GO</option><option value="MT">MT</option>
-                <option value="MS">MS</option><option value="BA">BA</option>
-                <option value="PE">PE</option><option value="CE">CE</option>
-                <option value="MA">MA</option><option value="PB">PB</option>
-                <option value="PI">PI</option><option value="RN">RN</option>
-                <option value="AL">AL</option><option value="SE">SE</option>
-                <option value="AM">AM</option><option value="PA">PA</option>
-                <option value="AC">AC</option><option value="AP">AP</option>
-                <option value="RO">RO</option><option value="RR">RR</option>
-                <option value="TO">TO</option>
-              </select>
-            </div>
-            <button class="btn btn-warning w-100 fw-bold mt-2" onclick="getColdStart()">
-              Recomendar
+          </div>
+
+          <hr class="my-3">
+
+          <label class="form-label fw-semibold">O que seu amigo gosta de fazer?</label>
+          <p class="text-muted" style="font-size:0.85rem;margin-top:-6px">
+            Descreva com suas palavras — quanto mais detalhe, melhor!
+          </p>
+
+          <div class="pia-habit-row mb-2">
+            <span class="pia-habit-num">1</span>
+            <input type="text" id="habit1" class="form-control pia-gift-input"
+                   placeholder="Ex: adora cozinhar receitas italianas"
+                   onkeydown="if(event.key==='Enter')document.getElementById('habit2').focus()">
+          </div>
+          <div class="pia-habit-row mb-2">
+            <span class="pia-habit-num">2</span>
+            <input type="text" id="habit2" class="form-control pia-gift-input"
+                   placeholder="Ex: vai à academia todo dia"
+                   onkeydown="if(event.key==='Enter')document.getElementById('habit3').focus()">
+          </div>
+          <div class="pia-habit-row mb-3">
+            <span class="pia-habit-num">3</span>
+            <input type="text" id="habit3" class="form-control pia-gift-input"
+                   placeholder="Ex: ama ouvir música e tocar violão"
+                   onkeydown="if(event.key==='Enter')findGifts()">
+          </div>
+
+          <div class="d-flex gap-2 justify-content-end">
+            <button class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+            <button class="pia-btn-gift-find" onclick="findGifts()">
+              <span id="giftBtnText">✨ Encontrar Presentes</span>
+              <span id="giftBtnSpinner" class="spinner-border spinner-border-sm d-none ms-1"></span>
             </button>
           </div>
         </div>
-      </div>
 
-      <!-- CHAT MODE (GPT) -->
-      <div id="chatMode" class="d-none">
-        <div class="card shadow-sm mb-3">
-          <div class="card-header bg-vlad text-white fw-bold">Chat com Vlad Expert</div>
-          <div class="card-body p-0">
-            <div id="chatMessages" class="p-2" style="height:280px;overflow-y:auto;background:#f9f9f9">
-              <div class="chat-bot mb-2">
-                <div class="chat-bubble bot-bubble">
-                  Ola! Sou o <b>Vlad Expert</b>. Me diga o que voce procura.<br>
-                  <small class="text-muted">Ex: "Quero um presente pra minha filha de 8 anos ate R$100"</small>
-                </div>
-              </div>
+        <!-- Passo 2: resultados -->
+        <div id="giftStep2" class="d-none">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <div>
+              <h6 id="giftResultTitle" class="mb-0 fw-bold"></h6>
+              <small id="giftResultSub" class="text-muted"></small>
             </div>
-            <div class="input-group">
-              <input type="text" id="chatInput" class="form-control form-control-sm" placeholder="Digite sua mensagem..."
-                     onkeydown="if(event.key==='Enter')sendChat()">
-              <button class="btn btn-warning btn-sm fw-bold" onclick="sendChat()">Enviar</button>
-            </div>
+            <button class="btn btn-sm btn-outline-secondary" onclick="resetGiftWizard()">← Voltar</button>
           </div>
+
+          <!-- Metrics banner (shows extraction method + timings) -->
+          <div id="giftMetrics" class="pia-gift-metrics mb-3 d-none"></div>
+
+          <div id="giftInspirations" class="pia-inspirations mb-4"></div>
+          <div class="pia-gift-grid" id="giftGrid"></div>
         </div>
-      </div>
 
-      <!-- Timing Panel -->
-      <div class="card shadow-sm">
-        <div class="card-header bg-dark text-white fw-bold">Tempos (ms)</div>
-        <div class="card-body p-2" id="timingPanel">
-          <p class="text-muted small mb-0">Clique em "Recomendar" para ver os tempos.</p>
-        </div>
-      </div>
-
-      <!-- Profile Debug -->
-      <div class="card shadow-sm mt-3">
-        <div class="card-header bg-secondary text-white fw-bold">Perfil Gerado</div>
-        <div class="card-body p-2" id="profilePanel">
-          <p class="text-muted small mb-0">-</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- MAIN CONTENT -->
-    <div class="col-md-9">
-      <!-- Search bar -->
-      <div class="input-group mb-3 shadow-sm">
-        <input type="text" id="searchBox" class="form-control" placeholder="Buscar produtos...">
-        <button class="btn btn-outline-secondary" onclick="searchProducts()">Buscar</button>
-      </div>
-
-      <!-- Section title -->
-      <h5 id="sectionTitle" class="mb-3 fw-bold text-secondary">Produtos populares</h5>
-
-      <!-- GPT Response area -->
-      <div id="gptResponse" class="d-none card shadow-sm mb-3 border-0">
-        <div class="card-body" id="gptResponseContent" style="font-size:0.95rem"></div>
-      </div>
-
-      <!-- Product Grid -->
-      <div class="row g-3" id="productGrid"></div>
-
-      <!-- Loading indicator -->
-      <div id="loading" class="text-center my-4 d-none">
-        <div class="spinner-border text-secondary"></div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- PRODUCT MODAL -->
+<!-- ═══ SECTION TITLE ════════════════════════════════════════════ -->
+<div class="pia-section-title-wrap">
+  <span id="sectionTitle">Produtos populares</span>
+</div>
+
+<!-- ═══ GPT RESPONSE BANNER ══════════════════════════════════════ -->
+<div id="gptResponse" class="pia-gpt-response d-none">
+  <div id="gptResponseContent"></div>
+</div>
+
+<!-- ═══ LOADING ══════════════════════════════════════════════════ -->
+<div id="loading" class="pia-loading d-none">
+  <div class="spinner-border" style="color: var(--orange)"></div>
+  <p>Buscando presentes perfeitos...</p>
+</div>
+
+<!-- ═══ PRODUCT GRID ═════════════════════════════════════════════ -->
+<div class="pia-product-grid" id="productGrid"></div>
+
+<!-- ═══ FLOATING AI BUTTON ═══════════════════════════════════════ -->
+<button class="pia-float-btn" onclick="toggleChat()" title="Falar com IA">
+  ✦
+</button>
+
+<!-- ═══ CHAT PANEL ═══════════════════════════════════════════════ -->
+<div class="pia-chat-panel" id="chatPanel">
+  <div class="pia-chat-header">
+    <div class="pia-chat-title">
+      <span class="pia-chat-sparkle">✦</span> Vlad Expert
+    </div>
+    <div class="pia-chat-header-actions">
+      <label class="pia-format-toggle" title="Ativar/desativar formatação markdown">
+        <input type="checkbox" id="formatToggle" checked>
+        <span class="pia-format-label">MD</span>
+      </label>
+      <button class="pia-chat-close" onclick="toggleChat()">✕</button>
+    </div>
+  </div>
+  <div class="pia-chat-messages" id="chatMessages">
+    <div class="pia-msg pia-msg-bot">
+      <div class="pia-msg-bubble">
+        Olá! Sou o <b>Vlad Expert</b> 🎁<br>
+        Me diga o que você procura e vou recomendar os melhores presentes.<br>
+        <small class="text-muted">Ex: "Presente pra minha filha de 8 anos até R$100"</small>
+      </div>
+    </div>
+  </div>
+  <div class="pia-chat-input-wrap">
+    <input type="text" id="chatInput" class="pia-chat-input" placeholder="Digite sua mensagem..."
+           onkeydown="if(event.key==='Enter')sendChat()">
+    <button class="pia-chat-send" onclick="sendChat()">➤</button>
+  </div>
+</div>
+
+<!-- ═══ PRODUCT MODAL ════════════════════════════════════════════ -->
 <div class="modal fade" id="productModal" tabindex="-1">
   <div class="modal-dialog modal-xl">
-    <div class="modal-content">
-      <div class="modal-header bg-vlad text-white">
+    <div class="modal-content pia-modal">
+      <div class="pia-modal-header">
         <h5 class="modal-title" id="modalTitle">Produto</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body p-4">
         <div class="row">
           <div class="col-md-4 text-center">
-            <img id="modalImg" src="" class="img-fluid rounded" style="max-height:300px">
-            <div class="mt-2">
-              <span class="badge bg-success fs-6" id="modalPrice"></span>
-              <span class="badge bg-warning text-dark ms-1" id="modalStars"></span>
+            <div class="pia-modal-img-wrap">
+              <img id="modalImg" src="" class="img-fluid" style="max-height:280px;object-fit:contain">
             </div>
-            <a id="modalLink" href="#" target="_blank" class="btn btn-sm btn-outline-primary mt-2">Ver na Amazon</a>
+            <div class="mt-3 d-flex align-items-center justify-content-center gap-2">
+              <span class="pia-price-badge" id="modalPrice"></span>
+              <span class="pia-stars-badge" id="modalStars"></span>
+            </div>
+            <a id="modalLink" href="#" target="_blank" class="pia-btn-link mt-3 d-inline-block">
+              Ver produto →
+            </a>
           </div>
           <div class="col-md-8">
-            <h6 class="fw-bold text-secondary mb-2">Produtos similares</h6>
-            <div id="similarTimings" class="mb-2"></div>
-            <div class="row g-2" id="similarGrid"></div>
+            <h6 class="fw-bold mb-3" style="color:#555">Produtos similares</h6>
+            <div class="pia-similar-grid" id="similarGrid"></div>
           </div>
         </div>
       </div>

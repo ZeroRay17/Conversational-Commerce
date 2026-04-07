@@ -1,26 +1,38 @@
 // ─── State ───────────────────────────────────────────────────────
 let controller = null;
-let gptEnabled = false;
+let chatOpen = false;
+let allProducts = [];
+let currentCategory = null;    // null = todos
+let categoryPage = 1;
+let categoryTotal = 0;
+let loadingMore = false;
+let chatHistory = [];          // histórico conversacional {role, content}
 
-// ─── GPT Toggle ─────────────────────────────────────────────────
-document.getElementById("gptToggle").addEventListener("change", function () {
-  gptEnabled = this.checked;
-  document.getElementById("gptLabel").textContent = gptEnabled ? "ON" : "OFF";
-  document.getElementById("gptLabel").className =
-    "form-check-label fw-semibold ms-1 " + (gptEnabled ? "text-success" : "");
-  document.getElementById("formMode").classList.toggle("d-none", gptEnabled);
-  document.getElementById("chatMode").classList.toggle("d-none", !gptEnabled);
-  document.getElementById("formatToggleRow").classList.toggle("d-none", !gptEnabled);
-  document.getElementById("gptResponse").classList.add("d-none");
-});
+// ─── Chat Toggle ─────────────────────────────────────────────────
+function toggleChat() {
+  chatOpen = !chatOpen;
+  document.getElementById("chatPanel").classList.toggle("open", chatOpen);
+  document.querySelector(".pia-float-btn").classList.toggle("open", chatOpen);
+  if (chatOpen) {
+    setTimeout(() => document.getElementById("chatInput").focus(), 100);
+  }
+}
 
-document.getElementById("formatToggle").addEventListener("change", function () {
-  document.getElementById("formatLabel").textContent = this.checked ? "ON" : "OFF";
-});
+// ─── Pill Filters ────────────────────────────────────────────────
+function togglePill(btn) {
+  btn.classList.toggle("active");
+}
+
+function resetFilters() {
+  document.querySelectorAll(".pia-pill").forEach(p => p.classList.remove("active"));
+  document.getElementById("pillAll").classList.add("active");
+  loadAllProducts();
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────
 function showLoading(on) {
   document.getElementById("loading").classList.toggle("d-none", !on);
+  document.getElementById("productGrid").classList.toggle("d-none", on);
 }
 
 function escapeHtml(str) {
@@ -29,49 +41,35 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-function renderTimings(timings, el) {
-  if (!timings) { el.innerHTML = ""; return; }
-  const order = ["gpt_extract_ms", "typesense_cold_start_ms", "typesense_search_ms",
-    "gpt_format_ms", "profile_build_ms", "typesense_search_ms",
-    "fallback_no_price_ms", "fallback_wildcard_ms", "total_ms", "client_roundtrip_ms"];
-
-  const entries = Object.entries(timings).sort((a, b) => {
-    const ai = order.indexOf(a[0]);
-    const bi = order.indexOf(b[0]);
-    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-  });
-
-  const rows = entries
-    .map(([k, v]) => {
-      let cls = "";
-      if (k === "total_ms") cls = "fw-bold text-success";
-      else if (k.startsWith("gpt_")) cls = "text-primary";
-      return `<div class="d-flex justify-content-between ${cls}">
-        <span class="small">${k}</span>
-        <span class="small">${v} ms</span>
-      </div>`;
-    })
-    .join("");
-  el.innerHTML = rows;
+function formatPrice(val) {
+  if (val == null) return "";
+  return `R$ ${Number(val).toFixed(2).replace(".", ",")}`;
 }
 
-function productCard(p, size = "col-md-3") {
-  const price = p.effective_price != null ? `$${Number(p.effective_price).toFixed(2)}` : "";
+// ─── Product Card ─────────────────────────────────────────────────
+function productCard(p, small = false) {
+  const price = formatPrice(p.effective_price);
   const stars = p.stars ? `${p.stars} ★` : "";
-  const img = p.imgUrl || "https://via.placeholder.com/200x200?text=No+Image";
+  const img = p.imgUrl || "https://via.placeholder.com/200x200?text=🎁";
+  const brand = escapeHtml(p.category_name || "Produto");
+  const title = escapeHtml(p.title || "Sem título");
+
   return `
-    <div class="${size}">
-      <div class="card h-100 product-card shadow-sm" onclick="openProduct('${p.id}')" role="button">
-        <img src="${img}" class="card-img-top p-2" style="height:160px;object-fit:contain" loading="lazy"
-             onerror="this.src='https://via.placeholder.com/200x200?text=No+Image'">
-        <div class="card-body p-2">
-          <p class="card-text small mb-1 text-truncate-2">${escapeHtml(p.title || "Sem titulo")}</p>
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="badge bg-success">${price}</span>
-            <span class="badge bg-warning text-dark">${stars}</span>
-          </div>
-          <span class="badge bg-light text-dark mt-1 small">${escapeHtml(p.category_name || "")}</span>
+    <div class="pia-card${small ? " pia-card-small" : ""}" onclick="openProduct('${p.id}')" role="button" tabindex="0"
+         onkeydown="if(event.key==='Enter')openProduct('${p.id}')">
+      <div class="pia-card-img-wrap">
+        <img src="${img}" class="pia-card-img" loading="lazy"
+             onerror="this.src='https://via.placeholder.com/200x200?text=🎁'">
+      </div>
+      <div class="pia-card-body">
+        <div class="pia-card-brand">${brand}</div>
+        <div class="pia-card-title">${title}</div>
+        <div class="pia-card-price-row">
+          <span class="pia-card-price">${price}</span>
         </div>
+        <div class="pia-card-pix">no pix ou cartão à vista</div>
+        ${stars ? `<div class="pia-card-stars">${stars}</div>` : ""}
+        <div class="pia-card-delivery">🚚 Entrega até amanhã</div>
       </div>
     </div>`;
 }
@@ -79,64 +77,212 @@ function productCard(p, size = "col-md-3") {
 function renderProducts(products, gridId) {
   const grid = document.getElementById(gridId);
   if (!products || products.length === 0) {
-    grid.innerHTML = '<p class="text-muted">Nenhum produto encontrado.</p>';
+    grid.innerHTML = `
+      <div class="pia-empty">
+        <div class="pia-empty-icon">🎁</div>
+        <p>Nenhum produto encontrado.</p>
+      </div>`;
     return;
   }
   const isSmall = gridId === "similarGrid";
-  const size = isSmall ? "col-6 col-md-4" : "col-6 col-md-3";
   grid.innerHTML = products.map(item => {
     const p = item.product || item;
-    return productCard(p, size);
+    return productCard(p, isSmall);
   }).join("");
 }
 
-// ─── Cold-Start Recommendation ──────────────────────────────────
-async function getColdStart() {
-  const age = parseInt(document.getElementById("age").value) || 25;
-  const sex = document.getElementById("sex").value;
-  const region = document.getElementById("region").value;
+function appendProducts(products, gridId) {
+  const grid = document.getElementById(gridId);
+  const isSmall = gridId === "similarGrid";
+  const html = products.map(item => {
+    const p = item.product || item;
+    return productCard(p, isSmall);
+  }).join("");
+  grid.insertAdjacentHTML("beforeend", html);
+}
+
+// ─── Brand Chips from API ────────────────────────────────────────
+async function buildBrandChips() {
+  try {
+    const res = await fetch("/api/categories?top=15");
+    const cats = await res.json();
+
+    const row = document.getElementById("brandsRow");
+    row.innerHTML = "";
+
+    // "Todos" chip
+    const allChip = document.createElement("div");
+    allChip.className = "pia-brand-chip" + (currentCategory === null ? " active" : "");
+    allChip.onclick = () => {
+      currentCategory = null;
+      setActiveChip(allChip);
+      loadAllProducts();
+    };
+    allChip.innerHTML = `<span>✨</span><small>Todos</small>`;
+    row.appendChild(allChip);
+
+    const icons = ["👟","🍷","🏃","👜","🎁","👕","👗","👚","🍳","👔","👖","🧥","🧸","🏠","🔧","📱","🧴","🛏️","🎮","🏆"];
+    cats.forEach((c, i) => {
+      const chip = document.createElement("div");
+      chip.className = "pia-brand-chip" + (currentCategory === c.name ? " active" : "");
+      chip.onclick = () => filterByCategory(c.name, chip);
+      const label = c.name.length > 12 ? c.name.slice(0, 11) + "…" : c.name;
+      chip.innerHTML = `<span>${icons[i % icons.length]}</span><small>${label}</small>`;
+      chip.title = `${c.name} (${c.count.toLocaleString()} produtos)`;
+      row.appendChild(chip);
+    });
+  } catch (_) {}
+}
+
+function setActiveChip(chip) {
+  document.querySelectorAll(".pia-brand-chip").forEach(c => c.classList.remove("active"));
+  chip.classList.add("active");
+}
+
+// ─── Filter by Category (calls API) ─────────────────────────────
+async function filterByCategory(cat, chip) {
+  setActiveChip(chip);
+  currentCategory = cat;
+  categoryPage = 1;
 
   showLoading(true);
   document.getElementById("gptResponse").classList.add("d-none");
-  document.getElementById("sectionTitle").textContent = "Recomendacoes personalizadas";
+  document.getElementById("sectionTitle").textContent = `Carregando ${cat}...`;
 
   try {
-    const t0 = performance.now();
-    const res = await fetch("/api/recommend/cold-start", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ age, sex, region, k: 12 }),
-    });
+    const res = await fetch(`/api/products/category/${encodeURIComponent(cat)}?page=1&per_page=60`);
     const data = await res.json();
-    const clientTime = (performance.now() - t0).toFixed(2);
 
-    if (data.error) {
-      document.getElementById("productGrid").innerHTML = `<p class="text-danger">${data.error}</p>`;
-      return;
-    }
-
-    renderProducts(data.products, "productGrid");
-
-    const timings = { ...data.timings, client_roundtrip_ms: parseFloat(clientTime) };
-    renderTimings(timings, document.getElementById("timingPanel"));
-
-    const prof = data.profile;
-    document.getElementById("profilePanel").innerHTML = `
-      <div class="small">
-        <strong>Categorias:</strong> ${prof.top_categories.slice(0, 5).join(", ")}<br>
-        <strong>Faixa de preco:</strong> $${prof.price_range[0]} - $${prof.price_range[1]}
-      </div>`;
+    allProducts = data.products;
+    categoryTotal = data.found;
+    renderProducts(allProducts, "productGrid");
 
     document.getElementById("sectionTitle").textContent =
-      `Recomendacoes para ${sex === "M" ? "Homem" : "Mulher"}, ${age} anos, ${region} (${data.found} encontrados)`;
+      `${cat} — ${data.found.toLocaleString()} produtos`;
+
+    // Show "load more" if there are more pages
+    updateLoadMore();
   } catch (e) {
-    document.getElementById("productGrid").innerHTML = `<p class="text-danger">Erro: ${e.message}</p>`;
+    document.getElementById("productGrid").innerHTML =
+      `<div class="pia-empty"><div class="pia-empty-icon">😕</div><p>Erro: ${e.message}</p></div>`;
   } finally {
     showLoading(false);
   }
 }
 
-// ─── Chat (GPT Mode) ───────────────────────────────────────────
+// ─── Load More (infinite scroll / button) ────────────────────────
+function updateLoadMore() {
+  let btn = document.getElementById("loadMoreBtn");
+  const hasMore = allProducts.length < categoryTotal;
+
+  if (hasMore) {
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "loadMoreBtn";
+      btn.className = "pia-btn-load-more";
+      btn.textContent = "Carregar mais produtos";
+      btn.onclick = loadMore;
+      document.getElementById("productGrid").insertAdjacentElement("afterend", btn);
+    }
+    btn.style.display = "";
+    btn.textContent = `Carregar mais produtos (${allProducts.length} de ${categoryTotal.toLocaleString()})`;
+  } else if (btn) {
+    btn.style.display = "none";
+  }
+}
+
+async function loadMore() {
+  if (loadingMore || !currentCategory) return;
+  loadingMore = true;
+
+  const btn = document.getElementById("loadMoreBtn");
+  if (btn) btn.textContent = "Carregando...";
+
+  categoryPage++;
+  try {
+    const res = await fetch(
+      `/api/products/category/${encodeURIComponent(currentCategory)}?page=${categoryPage}&per_page=60`
+    );
+    const data = await res.json();
+
+    if (data.products.length > 0) {
+      allProducts = allProducts.concat(data.products);
+      appendProducts(data.products, "productGrid");
+    }
+    updateLoadMore();
+  } catch (_) {}
+  loadingMore = false;
+}
+
+// ─── Load All Products (no category filter) ──────────────────────
+async function loadAllProducts() {
+  currentCategory = null;
+  categoryPage = 1;
+  categoryTotal = 0;
+
+  // Hide load-more button
+  const btn = document.getElementById("loadMoreBtn");
+  if (btn) btn.style.display = "none";
+
+  showLoading(true);
+  document.getElementById("gptResponse").classList.add("d-none");
+  document.getElementById("sectionTitle").textContent = "Produtos populares";
+
+  try {
+    const res = await fetch("/api/products?per_page=60");
+    const data = await res.json();
+
+    allProducts = data.products;
+    renderProducts(allProducts, "productGrid");
+
+    document.getElementById("sectionTitle").textContent =
+      `Produtos populares — ${data.found.toLocaleString()} produtos`;
+  } catch (_) {}
+  showLoading(false);
+}
+
+// ─── Cold-Start Recommendation ───────────────────────────────────
+async function getColdStart() {
+  const age = parseInt(document.getElementById("age").value) || 25;
+  const sex = document.getElementById("sex").value;
+  const region = document.getElementById("region").value;
+
+  currentCategory = null;
+  const btn = document.getElementById("loadMoreBtn");
+  if (btn) btn.style.display = "none";
+
+  showLoading(true);
+  document.getElementById("gptResponse").classList.add("d-none");
+  document.getElementById("sectionTitle").textContent = "Buscando recomendações...";
+
+  try {
+    const res = await fetch("/api/recommend/cold-start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ age, sex, region, k: 20 }),
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      document.getElementById("productGrid").innerHTML =
+        `<div class="pia-empty"><div class="pia-empty-icon">😕</div><p>${data.error}</p></div>`;
+      return;
+    }
+
+    allProducts = data.products;
+    renderProducts(allProducts, "productGrid");
+
+    document.getElementById("sectionTitle").textContent =
+      `Recomendações para ${sex === "M" ? "Homem" : "Mulher"}, ${age} anos, ${region} — ${data.found} produtos`;
+  } catch (e) {
+    document.getElementById("productGrid").innerHTML =
+      `<div class="pia-empty"><div class="pia-empty-icon">😕</div><p>Erro: ${e.message}</p></div>`;
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ─── Chat (GPT Expert) ────────────────────────────────────────────
 async function sendChat() {
   const input = document.getElementById("chatInput");
   const msg = input.value.trim();
@@ -145,190 +291,340 @@ async function sendChat() {
 
   const chatBox = document.getElementById("chatMessages");
 
-  // Add user message
-  chatBox.innerHTML += `
-    <div class="chat-user mb-2">
-      <div class="chat-bubble user-bubble">${escapeHtml(msg)}</div>
-    </div>`;
-  chatBox.scrollTop = chatBox.scrollHeight;
+  const userEl = document.createElement("div");
+  userEl.className = "pia-msg pia-msg-user";
+  userEl.innerHTML = `<div class="pia-msg-bubble">${escapeHtml(msg)}</div>`;
+  chatBox.appendChild(userEl);
 
-  // Add typing indicator
-  chatBox.innerHTML += `
-    <div class="chat-bot mb-2" id="typing">
-      <div class="chat-bubble bot-bubble">
-        <div class="spinner-border spinner-border-sm text-secondary"></div> Pensando...
-      </div>
-    </div>`;
+  const typingEl = document.createElement("div");
+  typingEl.className = "pia-msg pia-msg-bot";
+  typingEl.id = "typing";
+  typingEl.innerHTML = `<div class="pia-msg-bubble">
+    <div class="spinner-border spinner-border-sm" style="color:var(--orange)"></div>
+    <span style="margin-left:6px;color:#999">Pensando...</span>
+  </div>`;
+  chatBox.appendChild(typingEl);
   chatBox.scrollTop = chatBox.scrollHeight;
 
   showLoading(true);
-  document.getElementById("sectionTitle").textContent = "Vlad Expert esta analisando...";
+  document.getElementById("sectionTitle").textContent = "Vlad Expert está analisando...";
 
   try {
-    const t0 = performance.now();
+    const useFormat = document.getElementById("formatToggle").checked;
+    chatHistory.push({ role: "user", content: msg });
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: msg, format: document.getElementById("formatToggle").checked }),
+      body: JSON.stringify({
+        message: msg,
+        format: useFormat,
+        history: chatHistory.slice(-6),   // últimas 3 trocas
+      }),
     });
     const data = await res.json();
-    const clientTime = (performance.now() - t0).toFixed(2);
 
-    // Remove typing indicator
-    const typing = document.getElementById("typing");
-    if (typing) typing.remove();
+    document.getElementById("typing")?.remove();
 
     if (data.error) {
-      chatBox.innerHTML += `
-        <div class="chat-bot mb-2">
-          <div class="chat-bubble bot-bubble text-danger">${escapeHtml(data.error)}</div>
-        </div>`;
+      const errEl = document.createElement("div");
+      errEl.className = "pia-msg pia-msg-bot";
+      errEl.innerHTML = `<div class="pia-msg-bubble" style="color:#c00">${escapeHtml(data.error)}</div>`;
+      chatBox.appendChild(errEl);
       return;
     }
 
-    // Add bot response
     const replyHtml = marked.parse(data.reply || "");
-    chatBox.innerHTML += `
-      <div class="chat-bot mb-2">
-        <div class="chat-bubble bot-bubble">${replyHtml}</div>
-      </div>`;
+    const botEl = document.createElement("div");
+    botEl.className = "pia-msg pia-msg-bot";
+    botEl.innerHTML = `<div class="pia-msg-bubble">${replyHtml}</div>`;
+    chatBox.appendChild(botEl);
+    if (data.reply) chatHistory.push({ role: "assistant", content: data.reply });
     chatBox.scrollTop = chatBox.scrollHeight;
 
-    // Show GPT response above product grid
     document.getElementById("gptResponse").classList.remove("d-none");
     document.getElementById("gptResponseContent").innerHTML = replyHtml;
 
-    // Render products
     if (data.products && data.products.length > 0) {
-      renderProducts(data.products, "productGrid");
+      allProducts = data.products;
+      renderProducts(allProducts, "productGrid");
       document.getElementById("sectionTitle").textContent =
-        `Recomendacoes GPT (${data.products.length} produtos)`;
-    }
-
-    // Render timings (highlight GPT times in blue)
-    const timings = { ...data.timings, client_roundtrip_ms: parseFloat(clientTime) };
-    renderTimings(timings, document.getElementById("timingPanel"));
-
-    // Show extracted profile
-    if (data.profile_extracted) {
-      const p = data.profile_extracted;
-      document.getElementById("profilePanel").innerHTML = `
-        <div class="small">
-          <strong>GPT extraiu:</strong><br>
-          Idade: ${p.age || "?"}, Sexo: ${p.sex || "?"}, UF: ${p.region || "?"}<br>
-          Query: "${p.query || "-"}"<br>
-          Preco max: ${p.price_max || "sem limite"}
-        </div>`;
+        `Recomendações — ${data.products.length} produtos`;
     }
   } catch (e) {
-    const typing = document.getElementById("typing");
-    if (typing) typing.remove();
-    chatBox.innerHTML += `
-      <div class="chat-bot mb-2">
-        <div class="chat-bubble bot-bubble text-danger">Erro: ${escapeHtml(e.message)}</div>
-      </div>`;
+    document.getElementById("typing")?.remove();
+    const errEl = document.createElement("div");
+    errEl.className = "pia-msg pia-msg-bot";
+    errEl.innerHTML = `<div class="pia-msg-bubble" style="color:#c00">Erro: ${escapeHtml(e.message)}</div>`;
+    chatBox.appendChild(errEl);
   } finally {
     showLoading(false);
     chatBox.scrollTop = chatBox.scrollHeight;
   }
 }
 
-// ─── Product Click → Similar Items ──────────────────────────────
+// ─── Product Click → Similar Items ───────────────────────────────
 async function openProduct(id) {
   const modal = new bootstrap.Modal(document.getElementById("productModal"));
   document.getElementById("modalTitle").textContent = "Carregando...";
-  document.getElementById("similarGrid").innerHTML = '<div class="spinner-border spinner-border-sm"></div>';
-  document.getElementById("similarTimings").innerHTML = "";
+  document.getElementById("similarGrid").innerHTML =
+    `<div style="grid-column:1/-1;text-align:center;padding:24px">
+      <div class="spinner-border" style="color:var(--orange)"></div>
+    </div>`;
   modal.show();
 
   try {
-    const t0 = performance.now();
     const [prodRes, simRes] = await Promise.all([
       fetch(`/api/product/${id}`),
       fetch(`/api/recommend/similar/${id}?k=8`),
     ]);
     const prodData = await prodRes.json();
     const simData = await simRes.json();
-    const clientTime = (performance.now() - t0).toFixed(2);
 
     const p = prodData.product;
     document.getElementById("modalTitle").textContent = p.title || "Produto";
     document.getElementById("modalImg").src = p.imgUrl || "";
-    document.getElementById("modalPrice").textContent =
-      p.effective_price != null ? `$${Number(p.effective_price).toFixed(2)}` : "";
+    document.getElementById("modalPrice").textContent = formatPrice(p.effective_price);
     document.getElementById("modalStars").textContent = p.stars ? `${p.stars} ★` : "";
     document.getElementById("modalLink").href = p.productURL || "#";
 
     renderProducts(simData.products, "similarGrid");
-
-    const timings = {
-      ...simData.timings,
-      product_fetch_ms: prodData.timings?.fetch_ms,
-      client_roundtrip_ms: parseFloat(clientTime),
-    };
-    const timingHtml = Object.entries(timings)
-      .filter(([, v]) => v != null)
-      .map(([k, v]) => `<span class="badge ${k === 'total_ms' ? 'bg-success' : 'bg-light text-dark'} me-1">${k}: ${v}ms</span>`)
-      .join("");
-    document.getElementById("similarTimings").innerHTML = timingHtml;
   } catch (e) {
-    document.getElementById("similarGrid").innerHTML = `<p class="text-danger">${e.message}</p>`;
+    document.getElementById("similarGrid").innerHTML =
+      `<div class="pia-empty"><p>Erro: ${escapeHtml(e.message)}</p></div>`;
   }
 }
 
-// ─── Search ─────────────────────────────────────────────────────
+// ─── Search ──────────────────────────────────────────────────────
 async function searchProducts() {
   const q = document.getElementById("searchBox").value.trim();
-  if (!q) return;
+
+  currentCategory = null;
+  const loadBtn = document.getElementById("loadMoreBtn");
+  if (loadBtn) loadBtn.style.display = "none";
 
   if (controller) controller.abort();
   controller = new AbortController();
 
   showLoading(true);
   document.getElementById("gptResponse").classList.add("d-none");
-  document.getElementById("sectionTitle").textContent = `Buscando "${q}"...`;
+  document.getElementById("sectionTitle").textContent = q ? `Buscando "${q}"...` : "Produtos populares";
 
   try {
-    const t0 = performance.now();
-    const res = await fetch(`/api/products?q=${encodeURIComponent(q)}&per_page=24`, {
-      signal: controller.signal,
-    });
+    const url = q ? `/api/products?q=${encodeURIComponent(q)}&per_page=60` : `/api/products?per_page=60`;
+    const res = await fetch(url, { signal: controller.signal });
     const data = await res.json();
-    const clientTime = (performance.now() - t0).toFixed(2);
 
-    renderProducts(data.products, "productGrid");
-    document.getElementById("sectionTitle").textContent =
-      `Resultados para "${q}" (${data.found} encontrados)`;
+    allProducts = data.products;
+    renderProducts(allProducts, "productGrid");
 
-    renderTimings(
-      { ...data.timings, client_roundtrip_ms: parseFloat(clientTime) },
-      document.getElementById("timingPanel")
-    );
+    document.getElementById("sectionTitle").textContent = q
+      ? `Resultados para "${q}" — ${data.found.toLocaleString()} produtos`
+      : `Produtos populares — ${data.found.toLocaleString()} produtos`;
   } catch (e) {
     if (e.name !== "AbortError") {
-      document.getElementById("productGrid").innerHTML = `<p class="text-danger">${e.message}</p>`;
+      document.getElementById("productGrid").innerHTML =
+        `<div class="pia-empty"><div class="pia-empty-icon">😕</div><p>Erro: ${e.message}</p></div>`;
     }
   } finally {
     showLoading(false);
   }
 }
 
-// Search on Enter
-document.getElementById("searchBox").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") searchProducts();
+// ─── Gift Wizard ─────────────────────────────────────────────────
+let giftAiEnabled = false;
+
+// AI Toggle handler
+document.getElementById("giftAiToggle").addEventListener("change", function () {
+  giftAiEnabled = this.checked;
+  const card = document.getElementById("aiToggleCard");
+  const icon = document.getElementById("aiToggleIcon");
+  const title = document.getElementById("aiToggleTitle");
+  const desc = document.getElementById("aiToggleDesc");
+  const label = document.getElementById("giftAiLabel");
+
+  if (giftAiEnabled) {
+    card.classList.add("ai-on");
+    icon.textContent = "🧠";
+    title.textContent = "Modo IA (OpenAI)";
+    desc.textContent = "GPT analisa os habitos e extrai categorias com mais precisao";
+    label.textContent = "ON";
+    label.style.color = "#7c4dff";
+  } else {
+    card.classList.remove("ai-on");
+    icon.textContent = "🔤";
+    title.textContent = "Modo Keywords";
+    desc.textContent = "Mapeamento por palavras-chave (rapido, sem custo)";
+    label.textContent = "OFF";
+    label.style.color = "#999";
+  }
 });
 
-// ─── Init: Load popular products ────────────────────────────────
+function openGiftWizard() {
+  resetGiftWizard();
+  new bootstrap.Modal(document.getElementById("giftModal")).show();
+  setTimeout(() => document.getElementById("giftFriendName").focus(), 200);
+}
+
+function resetGiftWizard() {
+  document.getElementById("giftStep1").classList.remove("d-none");
+  document.getElementById("giftStep2").classList.add("d-none");
+  document.getElementById("giftMetrics").classList.add("d-none");
+  document.getElementById("giftBtnText").textContent = "✨ Encontrar Presentes";
+  document.getElementById("giftBtnSpinner").classList.add("d-none");
+  const btn = document.querySelector(".pia-btn-gift-find");
+  if (btn) btn.disabled = false;
+}
+
+async function findGifts() {
+  const habits = [
+    document.getElementById("habit1").value.trim(),
+    document.getElementById("habit2").value.trim(),
+    document.getElementById("habit3").value.trim(),
+  ].filter(Boolean);
+
+  if (habits.length === 0) {
+    document.getElementById("habit1").focus();
+    document.getElementById("habit1").style.borderColor = "#e91e8c";
+    setTimeout(() => document.getElementById("habit1").style.borderColor = "", 1500);
+    return;
+  }
+
+  const friendName = document.getElementById("giftFriendName").value.trim();
+  const budgetVal  = parseFloat(document.getElementById("giftBudget").value);
+  const budget     = isNaN(budgetVal) ? null : budgetVal;
+  const useAi      = giftAiEnabled;
+
+  // Loading state
+  const btnText = document.getElementById("giftBtnText");
+  btnText.textContent = useAi ? "IA analisando habitos..." : "Buscando...";
+  document.getElementById("giftBtnSpinner").classList.remove("d-none");
+  document.querySelector(".pia-btn-gift-find").disabled = true;
+
+  try {
+    const t0 = performance.now();
+    const res = await fetch("/api/recommend/gift", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ habits, friend_name: friendName, budget, use_ai: useAi }),
+    });
+    const data = await res.json();
+    const clientMs = (performance.now() - t0).toFixed(1);
+
+    if (data.error) {
+      alert("Erro: " + data.error);
+      resetGiftWizard();
+      return;
+    }
+
+    data._clientMs = clientMs;
+    data._useAi = useAi;
+    renderGiftResults(data);
+  } catch (e) {
+    alert("Erro ao buscar presentes: " + e.message);
+    resetGiftWizard();
+  }
+}
+
+function renderGiftResults(data) {
+  // Title
+  const name = data.friend_name ? `para ${data.friend_name}` : "para seu amigo";
+  document.getElementById("giftResultTitle").textContent =
+    `🎁 ${data.found} presente${data.found !== 1 ? "s" : ""} encontrado${data.found !== 1 ? "s" : ""} ${name}`;
+  document.getElementById("giftResultSub").textContent =
+    `Baseado em: ${data.habits.join(" · ")}`;
+
+  // Metrics banner
+  const metricsEl = document.getElementById("giftMetrics");
+  const isAi = data.extraction_method === "ai";
+  const methodBadge = isAi
+    ? `<span class="pia-metric-badge method-ai">🧠 IA (OpenAI)</span>`
+    : `<span class="pia-metric-badge method-kw">🔤 Keywords</span>`;
+
+  const timings = data.timings || {};
+  let timingBadges = "";
+  if (timings.extract_ms != null) {
+    timingBadges += `<span class="pia-metric-badge timing">Extracao: ${timings.extract_ms}ms</span>`;
+  }
+  if (timings.ai_extract_ms != null) {
+    timingBadges += `<span class="pia-metric-badge timing">IA: ${timings.ai_extract_ms}ms</span>`;
+  }
+  if (timings.search_ms != null) {
+    timingBadges += `<span class="pia-metric-badge timing">Busca: ${timings.search_ms}ms</span>`;
+  }
+  if (timings.total_ms != null) {
+    timingBadges += `<span class="pia-metric-badge timing">Total: ${timings.total_ms}ms</span>`;
+  }
+  if (data._clientMs) {
+    timingBadges += `<span class="pia-metric-badge timing">Roundtrip: ${data._clientMs}ms</span>`;
+  }
+
+  const catCount = Object.values(data.keywords_extracted || {}).reduce((sum, arr) => sum + (arr ? arr.length : 0), 0);
+  const countBadge = `<span class="pia-metric-badge count">${catCount} categorias extraidas</span>`;
+
+  metricsEl.innerHTML = methodBadge + countBadge + timingBadges;
+  metricsEl.classList.remove("d-none");
+
+  // Inspiration tags
+  const tagsEl = document.getElementById("giftInspirations");
+  tagsEl.innerHTML = "";
+  Object.entries(data.keywords_extracted || {}).forEach(([habit, terms]) => {
+    if (!terms || terms.length === 0) return;
+    const tag = document.createElement("div");
+    tag.className = "pia-inspiration-tag";
+    tag.innerHTML = `🔍 <span class="tag-habit">${escapeHtml(habit)}</span> → ${escapeHtml(terms.slice(0, 3).join(", "))}`;
+    tagsEl.appendChild(tag);
+  });
+
+  // Product cards
+  const grid = document.getElementById("giftGrid");
+  grid.innerHTML = "";
+
+  if (!data.products || data.products.length === 0) {
+    grid.innerHTML = `<div class="pia-empty" style="grid-column:1/-1">
+      <div class="pia-empty-icon">🎁</div>
+      <p>Nenhum produto encontrado para esses habitos.<br>
+         <small>Tente descrever com outras palavras.</small></p>
+    </div>`;
+  } else {
+    data.products.forEach(item => {
+      const p = item.product;
+      const price = p.effective_price ? `R$ ${Number(p.effective_price).toFixed(2).replace(".", ",")}` : "";
+      const img = p.imgUrl || "https://via.placeholder.com/200x200?text=🎁";
+      const card = document.createElement("div");
+      card.className = "pia-gift-card";
+      card.onclick = () => openProduct(p.id);
+      card.innerHTML = `
+        <div class="pia-gift-card-badge">🎁</div>
+        <img src="${img}" class="pia-gift-card-img" loading="lazy"
+             onerror="this.src='https://via.placeholder.com/200x200?text=🎁'">
+        <div class="pia-gift-card-body">
+          <div class="pia-gift-card-cat">${escapeHtml(p.category_name || "")}</div>
+          <div class="pia-gift-card-title">${escapeHtml(p.title || "")}</div>
+          <div class="pia-gift-card-price">${price}</div>
+          <div class="pia-gift-card-reason">${escapeHtml(item.reason || "")}</div>
+        </div>`;
+      grid.appendChild(card);
+    });
+  }
+
+  // Switch to results
+  document.getElementById("giftStep1").classList.add("d-none");
+  document.getElementById("giftStep2").classList.remove("d-none");
+}
+
+// ─── Init ────────────────────────────────────────────────────────
 (async function init() {
+  // Load categories for chips (from full catalog)
+  buildBrandChips();
+
   try {
     const hRes = await fetch("/api/health");
     const h = await hRes.json();
-    document.getElementById("docCount").textContent = `${h.num_documents} produtos`;
-  } catch (_) {}
+    document.getElementById("docCount").textContent = `${h.num_documents.toLocaleString()}`;
+  } catch (_) {
+    document.getElementById("docCount").textContent = "";
+  }
 
-  try {
-    const res = await fetch("/api/products?per_page=24");
-    const data = await res.json();
-    renderProducts(data.products, "productGrid");
-  } catch (_) {}
+  // Load initial products
+  loadAllProducts();
 })();
