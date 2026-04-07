@@ -16,9 +16,13 @@ from typing import Any
 
 from flask import Blueprint, request, jsonify
 
-from config import GIFT_HABITS_MAX, GIFT_RESULTS_MAX
+from config import (
+    GIFT_HABITS_MAX, GIFT_RESULTS_MAX,
+    USE_LLM, USE_LLM_GIFT, OPENAI_API_KEY, GIFT_HABIT_MAX_LENGTH,
+)
 from data_store import get_store
 from utils import normalize_text, elapsed_ms, HABIT_STOPWORDS
+from telemetry import metrics, timed, log_info, log_warn
 
 log = logging.getLogger(__name__)
 
@@ -222,13 +226,23 @@ _HABIT_LABEL: dict[str, str] = {
 
 
 def _extract_categories(habit: str) -> tuple[list[str], str]:
-    """Map a habit text to catalog categories + friendly label."""
+    """
+    Map a habit text to catalog categories + friendly label.
+
+    Two-stage extraction:
+      1. Direct keyword lookup in _HABIT_CATEGORIES (original behavior)
+      2. Semantic expansion via intent_extractor.extract_intent (NEW)
+
+    The second stage catches indirect phrases like "adora ficar bonita" or
+    "vive no fogão" that the keyword table alone would miss.
+    """
     tokens = re.findall(r"[a-z0-9]+", normalize_text(habit))
     tokens = [t for t in tokens if t not in HABIT_STOPWORDS and len(t) > 2]
 
     categories: list[str] = []
     label = "baseado nos seus interesses"
 
+    # Stage 1: exact keyword lookup
     for tok in tokens:
         if tok in _HABIT_CATEGORIES:
             for cat in _HABIT_CATEGORIES[tok]:
@@ -236,6 +250,15 @@ def _extract_categories(habit: str) -> tuple[list[str], str]:
                     categories.append(cat)
             if tok in _HABIT_LABEL and label == "baseado nos seus interesses":
                 label = _HABIT_LABEL[tok]
+
+    # Stage 2: semantic expansion via intent_extractor
+    # Runs only if stage 1 yielded < 2 categories (cheap fallback)
+    if len(categories) < 2:
+        from intent_extractor import extract_intent
+        intent = extract_intent(habit)
+        for cat in intent.categories:
+            if cat not in categories:
+                categories.append(cat)
 
     return categories[:4], label
 
@@ -315,7 +338,15 @@ def recommend_gift():
     if not habits or not any(h.strip() for h in habits):
         return jsonify({"error": "Envie pelo menos 1 habito em 'habits'."}), 400
 
-    habits = [h.strip() for h in habits[:GIFT_HABITS_MAX] if h.strip()]
+    habits = [
+        h.strip()[:GIFT_HABIT_MAX_LENGTH]
+        for h in habits[:GIFT_HABITS_MAX] if h.strip()
+    ]
+
+    # Respect master LLM flag
+    if use_ai and not (USE_LLM and USE_LLM_GIFT and bool(OPENAI_API_KEY)):
+        log_info("gift_ai_denied", flag=USE_LLM_GIFT, has_key=bool(OPENAI_API_KEY))
+        use_ai = False
 
     if budget is not None:
         try:
@@ -328,31 +359,47 @@ def recommend_gift():
     store = get_store()
     timings: dict[str, Any] = {}
     extraction_method = "keywords"
+    metrics.incr("gift.requests")
 
-    # Phase 1: Extract categories from habits
-    if use_ai:
-        try:
-            t0 = time.perf_counter()
-            habit_cats = _extract_categories_ai(habits)
-            timings["ai_extract_ms"] = elapsed_ms(t0)
-            extraction_method = "ai"
-            log.info("AI extraction: %.1fms for %d habits", timings["ai_extract_ms"], len(habits))
-        except Exception as e:
-            log.warning("AI extraction failed, falling back to keywords: %s", e)
-            t0 = time.perf_counter()
-            habit_cats = []
-            for habit in habits:
-                cats, label = _extract_categories(habit)
-                habit_cats.append((habit, cats, label))
-            timings["extract_ms"] = elapsed_ms(t0)
-            extraction_method = "keywords (AI fallback)"
-    else:
-        t0 = time.perf_counter()
-        habit_cats: list[tuple[str, list[str], str]] = []
+    # Phase 1: Extract categories from habits — always try local first
+    with timed("gift.local_extract_ms") as t_local:
+        local_habit_cats: list[tuple[str, list[str], str]] = []
         for habit in habits:
             cats, label = _extract_categories(habit)
-            habit_cats.append((habit, cats, label))
-        timings["extract_ms"] = elapsed_ms(t0)
+            local_habit_cats.append((habit, cats, label))
+    timings["extract_ms"] = t_local["ms"]
+
+    # Quality check: did local extraction cover all habits?
+    local_coverage = sum(1 for _, cats, _ in local_habit_cats if cats) / len(local_habit_cats)
+
+    # Escalate to LLM ONLY if:
+    #   (a) user explicitly asked for AI
+    #   (b) local coverage < 1.0 (at least one habit with no categories)
+    #   (c) feature flag allows it
+    should_escalate = use_ai and local_coverage < 1.0
+
+    if should_escalate:
+        metrics.incr("gift.llm_escalation", reason="low_coverage")
+        try:
+            with timed("gift.ai_extract_ms") as t_ai:
+                habit_cats = _extract_categories_ai(habits)
+            timings["ai_extract_ms"] = t_ai["ms"]
+            extraction_method = "ai"
+            log_info("gift_ai_ok", ms=t_ai["ms"], coverage=local_coverage)
+        except Exception as e:
+            log_warn("gift_ai_failed", err=str(e)[:80])
+            metrics.incr("gift.llm_fallback")
+            habit_cats = local_habit_cats
+            extraction_method = "keywords (AI fallback)"
+    elif use_ai and local_coverage == 1.0:
+        # User asked for AI but local already covers all habits — skip LLM
+        metrics.incr("gift.llm_skipped", reason="local_sufficient")
+        habit_cats = local_habit_cats
+        extraction_method = "keywords (local sufficient)"
+        log_info("gift_ai_skipped_sufficient", coverage=1.0)
+    else:
+        habit_cats = local_habit_cats
+        extraction_method = "keywords"
 
     # Phase 2: Collect and score products
     t0 = time.perf_counter()
