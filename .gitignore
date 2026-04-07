@@ -41,3 +41,8 @@ Vlad-chatbot/data/olist_order_items_dataset.csv
 Vlad-chatbot/data/olist_order_reviews_dataset.csv
 Vlad-chatbot/data/olist_master_table.csv
 *.pkl
+
+# Vlad Recommendations - large catalog file
+vlad-recommendations/crm-products.jsonl
+vlad-recommendations/crm-products.jsonl.crdownload
+*.jsonl.crdownload
